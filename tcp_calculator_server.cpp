@@ -1,7 +1,5 @@
-// Assignment 11: TCP Calculator - Server
-// a) Arithmetic   : "<a> <op> <b>"   e.g. 10 + 5   (op: + - * / % ^)
-// b) Trigonometry : "<func> <angle>" e.g. sin 30   (sin cos tan asin acos atan, angles in degrees;
-//                                                   also sqrt, log (base 10), ln)
+// TCP Calculator - Server
+// Request formats:  "10 + 5"  (+ - * / %)   or   "sin 30" (sin cos tan, degrees)
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -10,136 +8,66 @@
 
 using namespace std;
 
-const double PI = 3.14159265358979323846;
-
-string calculate(const string &req)
+string calculate(string req)
 {
-    istringstream iss(req);
+    istringstream in(req);
     ostringstream out;
-    out.precision(10);
-
-    double a, b;
+    double a, b, rad;
     char op;
+    string f;
 
-    // Arithmetic: a op b
-    if (iss >> a)
+    if (in >> a >> op >> b) // arithmetic: a op b
     {
-        if (!(iss >> op >> b))
-            return "Error: use  <a> <op> <b>";
-
-        switch (op)
-        {
-        case '+': out << a + b; break;
-        case '-': out << a - b; break;
-        case '*': out << a * b; break;
-        case '/':
-            if (b == 0)
-                return "Error: division by zero";
-            out << a / b;
-            break;
-        case '%':
-            if ((long long)b == 0)
-                return "Error: modulo by zero";
-            out << (long long)a % (long long)b;
-            break;
-        case '^': out << pow(a, b); break;
-        default: return string("Error: unknown operator ") + op;
-        }
-        return out.str();
+        if (op == '+') out << a + b;
+        else if (op == '-') out << a - b;
+        else if (op == '*') out << a * b;
+        else if (op == '/' && b != 0) out << a / b;
+        else if (op == '%' && (int)b != 0) out << (int)a % (int)b;
+        else return "Error";
     }
-
-    // Trigonometry / functions: func x
-    iss.clear();
-    iss.str(req);
-
-    string func;
-    if (!(iss >> func >> a))
-        return "Error: invalid request";
-
-    if (func == "sin")
-        out << sin(a * PI / 180);
-    else if (func == "cos")
-        out << cos(a * PI / 180);
-    else if (func == "tan")
+    else // trigonometry: func angle
     {
-        if (fmod(fabs(a), 180) == 90)
-            return "Error: tan is undefined";
-        out << tan(a * PI / 180);
-    }
-    else if (func == "asin" || func == "acos")
-    {
-        if (a < -1 || a > 1)
-            return "Error: input must be between -1 and 1";
-        out << (func == "asin" ? asin(a) : acos(a)) * 180 / PI;
-    }
-    else if (func == "atan")
-        out << atan(a) * 180 / PI;
-    else if (func == "sqrt")
-    {
-        if (a < 0)
-            return "Error: negative input";
-        out << sqrt(a);
-    }
-    else if (func == "log" || func == "ln")
-    {
-        if (a <= 0)
-            return "Error: input must be positive";
-        out << (func == "log" ? log10(a) : log(a));
-    }
-    else
-        return "Error: unknown function " + func;
+        in.clear();
+        in.str(req);
+        in >> f >> a;
+        rad = a * 3.14159265 / 180;
 
+        if (f == "sin") out << sin(rad);
+        else if (f == "cos") out << cos(rad);
+        else if (f == "tan") out << tan(rad);
+        else return "Error";
+    }
     return out.str();
 }
 
 int main()
 {
     WSADATA wsa;
-    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0)
-    {
-        cout << "Winsock initialization failed";
-        return 1;
-    }
+    WSAStartup(MAKEWORD(2, 2), &wsa);
 
     SOCKET server_socket = socket(AF_INET, SOCK_STREAM, 0);
 
-    sockaddr_in server_addr{};
-    server_addr.sin_family = AF_INET;
-    server_addr.sin_port = htons(9900);
-    server_addr.sin_addr.s_addr = INADDR_ANY;
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(9900);
+    addr.sin_addr.s_addr = INADDR_ANY;
 
-    if (bind(server_socket, (sockaddr *)&server_addr, sizeof(server_addr)) == SOCKET_ERROR)
-    {
-        cout << "Bind failed: " << WSAGetLastError();
-        closesocket(server_socket);
-        WSACleanup();
-        return 1;
-    }
-
+    bind(server_socket, (sockaddr *)&addr, sizeof(addr));
     listen(server_socket, 5);
-    cout << "Calculator Server waiting for client...." << endl;
+    cout << "Waiting for client..." << endl;
 
     SOCKET client_socket = accept(server_socket, NULL, NULL);
-    cout << "Client Connected!" << endl;
+    cout << "Client connected" << endl;
 
     char buffer[1024];
-
-    while (true)
+    int n;
+    while ((n = recv(client_socket, buffer, sizeof(buffer) - 1, 0)) > 0)
     {
-        int n = recv(client_socket, buffer, sizeof(buffer) - 1, 0);
-
-        if (n <= 0)
-            break;
-
         buffer[n] = '\0';
-        string req = buffer;
-        string reply = calculate(req);
-
-        cout << "Request: " << req << "  ->  " << reply << endl;
+        string reply = calculate(buffer);
+        cout << buffer << " = " << reply << endl;
         send(client_socket, reply.c_str(), (int)reply.size(), 0);
     }
-
-    cout << "Client disconnected" << endl;
 
     closesocket(client_socket);
     closesocket(server_socket);
